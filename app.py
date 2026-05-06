@@ -17,18 +17,20 @@ st.caption("Generate prior authorization drafts, checklists, and missing-informa
 MODEL_NAME = "gemini-2.5-flash-lite"
 MAX_OUTPUT_TOKENS = 1200
 
-# ================= API KEY FROM SIDEBAR =================
-st.sidebar.header("🔑 API Settings")
+# ================= SECRET API KEY =================
+def get_api_key():
+    try:
+        return st.secrets["GEMINI_API_KEY"]
+    except Exception:
+        return ""
 
-user_api_key = st.sidebar.text_input(
-    "Enter Gemini API Key",
-    type="password"
-)
-
-api_key = user_api_key.strip()
+api_key = get_api_key()
 
 if not api_key:
-    st.sidebar.warning("Enter your Gemini API key to use the tool.")
+    st.error("Gemini API key not found. Add GEMINI_API_KEY in Streamlit Secrets.")
+    st.stop()
+
+client = genai.Client(api_key=api_key)
 
 # ================= SAFETY NOTICE =================
 st.warning(
@@ -37,7 +39,7 @@ st.warning(
     "and does not provide medical, legal, or insurance coverage decisions."
 )
 
-# ================= SIDEBAR OPTIONS =================
+# ================= SIDEBAR =================
 st.sidebar.header("⚙️ Tool Options")
 
 request_type = st.sidebar.selectbox(
@@ -161,22 +163,6 @@ with st.form("prior_auth_form"):
 
 # ================= PROMPT BUILDER =================
 def build_prompt():
-    sections = []
-
-    sections.append("1. Prior Authorization Summary")
-    sections.append("2. Medical Necessity Rationale")
-
-    if include_checklist:
-        sections.append("3. Required Documentation Checklist")
-
-    if include_missing_info:
-        sections.append("4. Missing Information")
-
-    if include_letter:
-        sections.append("5. Draft Prior Authorization Letter")
-
-    requested_sections = "\n".join(sections)
-
     return f"""
 You are an administrative prior authorization assistant.
 
@@ -236,10 +222,15 @@ Payer policy criteria:
 Extra notes:
 {extra_notes}
 
-Generate only these sections:
-{requested_sections}
+Please generate the following sections:
 
-For the letter, if included:
+1. Prior Authorization Summary
+2. Medical Necessity Rationale
+3. Required Documentation Checklist
+4. Missing Information
+5. Draft Prior Authorization Letter
+
+For the letter:
 - Address it to the payer.
 - Include provider, diagnosis, requested service, urgency, and rationale.
 - Use clear administrative language.
@@ -248,10 +239,6 @@ For the letter, if included:
 
 # ================= GENERATE OUTPUT =================
 if submitted:
-    if not api_key:
-        st.error("Please enter your Gemini API key in the sidebar.")
-        st.stop()
-
     if not requested_service.strip():
         st.error("Please enter the requested medication, procedure, or service.")
         st.stop()
@@ -260,14 +247,12 @@ if submitted:
         st.error("Please enter the diagnosis.")
         st.stop()
 
-    client = genai.Client(api_key=api_key)
-
     prompt = build_prompt()
 
     st.subheader("🤖 Generated Prior Authorization Draft")
 
     output_box = st.empty()
-    output_box.markdown("🤖 **Thinking...**")
+    output_box.markdown("Thinking...")
 
     final_answer = ""
 
@@ -298,4 +283,4 @@ if submitted:
         )
 
     except Exception as e:
-        output_box.error(f"Error: {e}")
+        st.error(f"Error: {e}")
